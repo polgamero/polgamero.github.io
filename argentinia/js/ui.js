@@ -113,7 +113,7 @@ import { saveCardCatalogOverride } from './cardPublication.js';
 import { cardWithCurrentSelfReferences } from './cardSelfReference.js';
 import { fitRewardCardToViewport } from './rewardViewport.js';
 import { showSanctuaryClaimFailure } from './sanctuaryClaimPresentation.js';
-import { ARCHETYPE_IDS, inferCardDeckProfile, getArchetypeDefinition } from './deckIntelligence.js';
+import { CARD_BROWSER_ARCHETYPES as TAXONOMY_ARCHETYPES, CARD_BROWSER_MECHANICS, cardMatchesTaxonomyFilter, cardFilterColors } from './cardTaxonomy.js';
 import { USERNAME_RENAME_COST } from './usernames.js';
 import { showUsernameRenameModal } from './usernameUI.js';
 import { classifiedsNextRotationAt, getClassifiedsProfileState, getClassifiedsBasicLandPackProfileState, countOwnedClassifiedCard } from './classifieds.js';
@@ -3981,74 +3981,9 @@ const CARD_BROWSER_COLORS = [
 ];
 
 const ARCHETYPE_FILTER_ICONS = Object.freeze({
-  aggro:'⚔️', tempo:'💨', midrange:'⚖️', control:'🛡️', tokens:'👥', counters:'➕', sacrifice:'🩸', graveyard:'⚰️', exile:'🔥', typal:'🧬', dragons:'🐉', artifacts:'⚙️', spells:'✨', suspend:'⏳', transform:'↻', ramp:'🌱'
+  aggro:'⚔️', tempo:'💨', midrange:'⚖️', control:'🛡️', tokens:'👥', counters:'➕', sacrifice:'🩸', graveyard:'⚰️', exile:'🔥', typal:'🧬', dragons:'🐉', artifacts:'⚙️', spells:'✨', suspend:'⏳', transform:'↻', ramp:'🌱', poison:'☠️', colorless:'◇'
 });
-const CARD_BROWSER_ARCHETYPES = ARCHETYPE_IDS.map(key => ({ key, label:`${ARCHETYPE_FILTER_ICONS[key] || '•'} ${getArchetypeDefinition(key)?.label || key}` }));
-const CARD_BROWSER_MECHANICS = [
-  { key:'poison', label:'☠️ Veneno', effectTypes:['poison','proliferate'] },
-  { key:'draw', label:'🃏 Robo', effectTypes:['draw','draw_and_lose_life','loot','rummage'] },
-  { key:'heal', label:'❤️ Curación', effectTypes:['heal','drain'], keywords:['lifelink'] }
-];
-
-function collectCardMechanics(card) {
-  const effectTypes = new Set();
-  const visit = value => {
-    if (!value) return;
-    if (Array.isArray(value)) { value.forEach(visit); return; }
-    if (typeof value !== 'object') return;
-    if (typeof value.type === 'string') effectTypes.add(value.type);
-    Object.values(value).forEach(visit);
-  };
-  [
-    'effect','secondaryEffect','etbEffect','diesTrigger','attackTrigger','combatDamageTrigger',
-    'landEtbTrigger','upkeepTrigger','spellCastTrigger','creatureEtbTrigger','staticEffect',
-    'equipment','auraEffect','activatedAbility','activatedAbilities','loyaltyAbilities',
-    'blockTrigger','anyCreatureDiesTrigger','anyCreatureAttacksTrigger','opponentDeathTrigger',
-    'endStepTrigger','grantedAbility','triggers','genericTriggers'
-  ].forEach(key => visit(card?.[key]));
-  return effectTypes;
-}
-
-function getCardArchetypes(card) {
-  const profile = inferCardDeckProfile(card);
-  const themes = new Set(profile.themes || []);
-  const roles = new Set(profile.roles || []);
-  const result = new Set();
-  for (const id of ARCHETYPE_IDS) {
-    let match = themes.has(id);
-    if (id === 'tempo') match = themes.has('spells') && (themes.has('aggro') || roles.has('selection') || roles.has('broadInteraction')) && Number(profile.mv) <= 4;
-    if (match) result.add(id);
-  }
-  return result;
-}
-function getCardMechanicTags(card) {
-  const mechanics = collectCardMechanics(card);
-  const keywords = new Set((card?.keywords || []).map(k => String(k).toLowerCase()));
-  const result = new Set();
-  CARD_BROWSER_MECHANICS.forEach(def => {
-    if (def.effectTypes.some(type => mechanics.has(type)) || (def.keywords || []).some(keyword => keywords.has(keyword))) result.add(def.key);
-  });
-  return result;
-}
-
-function cardFilterColors(card) {
-  // HF23.2 — una Tierra se filtra por el maná que produce, no por su color mecánico.
-  // Para no-Tierras se conserva card.colors y las cartas sin color siguen perteneciendo a C.
-  // Es autocontenido porque lo comparten Enciclopedia, Editar mazo y Mercado.
-  const allowed = new Set(['W','U','B','R','G','C']);
-  const normalizedType = String(card?.type || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const isLand = normalizedType.includes('tierra') || normalizedType.includes('land');
-  if (!isLand) {
-    const colors = Array.isArray(card?.colors) ? card.colors.map(value => String(value).toUpperCase()) : [];
-    const filtered = [...new Set(colors.filter(value => allowed.has(value)))];
-    return filtered.length ? filtered : ['C'];
-  }
-  const produced = [];
-  if (card?.produces != null) produced.push(card.produces);
-  if (Array.isArray(card?.producesOptions)) produced.push(...card.producesOptions);
-  const colors = produced.map(value => String(value).toUpperCase()).filter(value => allowed.has(value));
-  return [...new Set(colors.length ? colors : ['C'])];
-}
+const CARD_BROWSER_ARCHETYPES = TAXONOMY_ARCHETYPES.map(({key,label}) => ({key,label:`${ARCHETYPE_FILTER_ICONS[key] || '•'} ${label}`}));
 
 function cardMatchesColorFilter(card, activeColors) {
   if (activeColors.size === CARD_BROWSER_COLORS.length) return true;
@@ -4060,13 +3995,7 @@ function normalizeSearch(str) {
 }
 
 function cardMatchesNameOrText(card, query) {
-  return !query || normalizeSearch(`${card.name} ${card.text || ''}`).includes(query);
-}
-
-function cardMatchesTaxonomyFilter(card, activeArchetypes, activeMechanics) {
-  const archetypeOk = activeArchetypes.size === 0 || [...activeArchetypes].some(key => getCardArchetypes(card).has(key));
-  const mechanicOk = activeMechanics.size === 0 || [...activeMechanics].some(key => getCardMechanicTags(card).has(key));
-  return archetypeOk && mechanicOk;
+  return !query || normalizeSearch(`${card.name} ${card.text || ''} ${card.type || ''}`).includes(query);
 }
 
 function browserColorFiltersHTML(prefix) {
@@ -4091,6 +4020,17 @@ function browserMechanicFiltersHTML(prefix) {
       <input type="checkbox" data-browser-mechanic="${mechanic.key}" data-filter-prefix="${prefix}">
       ${mechanic.label}
     </label>`).join('');
+}
+
+function browserTaxonomySelectsHTML(prefix, filters) {
+  const options=(definitions,value)=>definitions.map(({key,label})=>`<option value="${key}" ${value===key?'selected':''}>${escapeHtml(label)}</option>`).join('');
+  return `<label>Arquetipo<select class="trade-select" id="${prefix}-archetype"><option value="">Todos</option>${options(CARD_BROWSER_ARCHETYPES,filters.archetype)}</select></label><label>Mecánica<select class="trade-select" id="${prefix}-mechanic"><option value="">Todas</option>${options(CARD_BROWSER_MECHANICS,filters.mechanic)}</select></label>`;
+}
+function cardMatchesSingleTaxonomy(card, filters) {
+  return cardMatchesTaxonomyFilter(card,new Set(filters.archetype?[filters.archetype]:[]),new Set(filters.mechanic?[filters.mechanic]:[]));
+}
+function bindTaxonomySelects(root,prefix,filters,apply) {
+  for(const key of ['archetype','mechanic']) root.querySelector(`#${prefix}-${key}`)?.addEventListener('change',event=>{filters[key]=event.target.value;apply();});
 }
 
 function setBrowserCardZoom(overlay, value) {
@@ -5624,7 +5564,7 @@ export function showStoreScreen(onBack, options = {}) {
   let craftSelectedCardId = null;
   let craftSelectedFinish = 'normal';
   // HF8 — browser de crafteo con el mismo lenguaje de filtros que Mis publicaciones.
-  const craftFilters = { query:'', colors:new Set(), rarity:'' };
+  const craftFilters = { query:'', colors:new Set(), rarity:'', archetype:'', mechanic:'' };
   // 23.13.37 craft hotfix — tamaño persistente dentro del selector de criaturas.
   let craftCardZoom = document.documentElement.classList.contains('argentinia-mobile') ? 20 : 14;
   let classifiedsTimerId = null;
@@ -6569,7 +6509,7 @@ export function showStoreScreen(onBack, options = {}) {
               <div class="trade-filter-selects">
                 <label>Rareza<select class="trade-select" id="store-craft-rarity"><option value="">Todas</option>${rarityOptions}</select></label>
                 <label>Tipo<select class="trade-select" disabled><option>Criatura</option></select></label>
-                <button type="button" class="trade-btn secondary trade-filter-clear" id="store-craft-filter-clear">Limpiar filtros</button>
+                ${browserTaxonomySelectsHTML('store-craft',craftFilters)}<button type="button" class="trade-btn secondary trade-filter-clear" id="store-craft-filter-clear">Limpiar filtros</button>
               </div>
               <div class="store-craft-filter-note">Cada ID de carta admite una sola copia mejorada. Si tenés más copias, las restantes siguen siendo normales.</div>
             </div>
@@ -6592,7 +6532,8 @@ export function showStoreScreen(onBack, options = {}) {
     eligibleCards.forEach(card => {
       const btn = document.createElement('button');
       btn.className = 'store-craft-card-btn';
-      btn.dataset.craftCardSearch = tradeNormalizeSearch(card.name);
+      btn.dataset.craftCardSearch = tradeNormalizeSearch(`${card.name} ${card.text||''} ${card.type||''}`);
+      btn.dataset.taxonomyCard = card.id;
       btn.dataset.craftCardRarity = String(card.rarity || '');
       btn.dataset.craftCardColors = Array.isArray(card.colors) && card.colors.length ? card.colors.join(',') : 'C';
       const cardEl = createCardElement(card, false, true, null, 'encyclopedia', null);
@@ -6613,7 +6554,7 @@ export function showStoreScreen(onBack, options = {}) {
         const matchesQuery = !query || String(btn.dataset.craftCardSearch || '').includes(query);
         const matchesColor = craftFilters.colors.size === 0 || [...craftFilters.colors].some(c => colors.includes(c));
         const matchesRarity = !craftFilters.rarity || btn.dataset.craftCardRarity === craftFilters.rarity;
-        const show = matchesQuery && matchesColor && matchesRarity;
+        const show = matchesQuery && matchesColor && matchesRarity && cardMatchesSingleTaxonomy(tradeCard(btn.dataset.taxonomyCard),craftFilters);
         btn.hidden = !show;
         if (show) visible += 1;
       });
@@ -6623,6 +6564,7 @@ export function showStoreScreen(onBack, options = {}) {
       if (empty) empty.hidden = visible !== 0;
     };
 
+    bindTaxonomySelects(body,'store-craft',craftFilters,applyCraftFilters);
     body.querySelector('#store-craft-search')?.addEventListener('input', e => { craftFilters.query = e.target.value; applyCraftFilters(); });
     body.querySelectorAll('[data-craft-color-filter]').forEach(btn => btn.addEventListener('click', () => {
       const color = btn.dataset.craftColorFilter;
@@ -6635,6 +6577,7 @@ export function showStoreScreen(onBack, options = {}) {
       craftFilters.query = '';
       craftFilters.colors.clear();
       craftFilters.rarity = '';
+      craftFilters.archetype = craftFilters.mechanic = '';
       renderCraftPickCardView();
     });
 
@@ -9424,12 +9367,12 @@ export function showDeckBuilderScreen(deckName, onSaved, onCancel, existingDeck)
       const matches = deckBuilderTypeKeys(record.displayCard,deckCategoryById.get(card.id)).some(type=>activeTypes.has(type)) &&
         activeRarities.has(card.rarity) &&
         cardMatchesColorFilter(card, activeColors) &&
-        cardMatchesTaxonomyFilter(card, activeArchetypes, activeMechanics) &&
+        cardMatchesTaxonomyFilter(record.displayCard, activeArchetypes, activeMechanics) &&
         (!enhancedOnly || record.isEnhancedTile) &&
         (!flasheraOnly || record.isFlasheraTile) &&
         (!evolvableOnly || isEvolutionEligibleCard(card)) &&
         (!newOnly || isNewlyObtained(card.id)) &&
-        cardMatchesNameOrText(card,query);
+        (cardMatchesNameOrText(record.displayCard,query) || cardMatchesNameOrText(card,query));
       record.node.hidden = !matches;
       if (matches) visible += 1;
       entry.pane.appendChild(record.node); // mueve el nodo existente; mantiene su <img>
@@ -12952,8 +12895,9 @@ Receipt: ${receiptId}
     if (key === 'deckLimits') {
       adminDeckLimitsController ||= mountAdminDeckLimits(overlay.querySelector('#admin-deck-limits-root'), {
         loadCards: () => cardDb.loadAll(),
-        matches: (card, search, type, rarity) => cardMatchesNameOrText(card, normalizeSearch(search)) &&
-          (!type || deckBuilderTypeKeys(card).includes(type)) && (!rarity || card.rarity === rarity),
+        matches: (card, search, type, rarity, taxonomy) => cardMatchesNameOrText(card, normalizeSearch(search)) &&
+          (!type || deckBuilderTypeKeys(card).includes(type)) && (!rarity || card.rarity === rarity) && cardMatchesSingleTaxonomy(card,taxonomy),
+        mechanics: CARD_BROWSER_MECHANICS, archetypes: CARD_BROWSER_ARCHETYPES,
         types: Object.fromEntries(ENCYCLOPEDIA_TABS.map(({ key, label }) => [key, label])),
         rarities: Object.fromEntries(ENCYCLOPEDIA_RARITIES.map(({ key, label }) => [key, label]))
       });
@@ -14992,8 +14936,8 @@ export function showTradeMarketScreen(onBack) {
   let busy=false;
   let transientModal=null;
   let publishSelectedFinish='normal',publishSelectedCardId='';
-  const exploreFilters={query:'',colors:new Set(),rarity:'',type:'',finish:''};
-  const publishFilters={query:'',colors:new Set(),rarity:'',type:'',finish:''};
+  const exploreFilters={query:'',colors:new Set(),rarity:'',type:'',finish:'',archetype:'',mechanic:''};
+  const publishFilters={query:'',colors:new Set(),rarity:'',type:'',finish:'',archetype:'',mechanic:''};
 
   const closeTransientTradeModal=()=>{if(transientModal?.isConnected)transientModal.remove();transientModal=null;};
   const setBusy=v=>{busy=!!v;overlay.querySelectorAll('.trade-btn,.trade-select,.trade-input,.trade-card-suggestion,input,button[data-trade-offer-choice]').forEach(el=>{if(el.id!=='trade-back')el.disabled=busy;});};
@@ -15051,7 +14995,7 @@ export function showTradeMarketScreen(onBack) {
     return `<div class="trade-explore-toolbar" data-trade-filter-toolbar="${escapeHtml(prefix)}">
       <div class="trade-filter-search"><label for="${escapeHtml(searchId)}">${gameTextHtml('trade.filter.searchLabel')}</label><input id="${escapeHtml(searchId)}" class="trade-input" type="search" autocomplete="off" placeholder="${gameTextHtml('trade.filter.searchPlaceholder')}" value="${escapeHtml(filters.query)}"></div>
       <div class="trade-filter-block"><span class="trade-filter-label">${gameTextHtml('trade.filter.color')}</span><div class="trade-filter-chips">${TRADE_FILTER_COLORS.map(c=>`<button type="button" class="trade-filter-chip ${filters.colors.has(c)?'active':''}" data-trade-filter-prefix="${escapeHtml(prefix)}" data-trade-color-filter="${c}">${escapeHtml(tradeColorLabel(c))}</button>`).join('')}</div></div>
-      <div class="trade-filter-selects"><label>Acabado<select class="trade-select" id="${escapeHtml(prefix)}-filter-finish"><option value="">Cualquiera</option><option value="normal" ${filters.finish==='normal'?'selected':''}>Normal</option><option value="flashera" ${filters.finish==='flashera'?'selected':''}>💫 Flashera</option></select></label><label>${gameTextHtml('trade.filter.rarity')}<select class="trade-select" id="${escapeHtml(rarityId)}"><option value="">${gameTextHtml('trade.filter.all')}</option>${TRADE_FILTER_RARITIES.map(r=>`<option value="${r}" ${filters.rarity===r?'selected':''}>${escapeHtml(tradeRarityLabel(r))}</option>`).join('')}</select></label><label>${gameTextHtml('trade.filter.type')}<select class="trade-select" id="${escapeHtml(typeId)}"><option value="">${gameTextHtml('trade.filter.anyType')}</option>${TRADE_FILTER_TYPES.map(t=>`<option value="${t}" ${filters.type===t?'selected':''}>${escapeHtml(tradeTypeLabel(t))}</option>`).join('')}</select></label><button type="button" class="trade-btn secondary trade-filter-clear" id="${escapeHtml(clearId)}">${gameTextHtml('trade.filter.clear')}</button></div>
+      <div class="trade-filter-selects"><label>Acabado<select class="trade-select" id="${escapeHtml(prefix)}-filter-finish"><option value="">Cualquiera</option><option value="normal" ${filters.finish==='normal'?'selected':''}>Normal</option><option value="flashera" ${filters.finish==='flashera'?'selected':''}>💫 Flashera</option></select></label><label>${gameTextHtml('trade.filter.rarity')}<select class="trade-select" id="${escapeHtml(rarityId)}"><option value="">${gameTextHtml('trade.filter.all')}</option>${TRADE_FILTER_RARITIES.map(r=>`<option value="${r}" ${filters.rarity===r?'selected':''}>${escapeHtml(tradeRarityLabel(r))}</option>`).join('')}</select></label><label>${gameTextHtml('trade.filter.type')}<select class="trade-select" id="${escapeHtml(typeId)}"><option value="">${gameTextHtml('trade.filter.anyType')}</option>${TRADE_FILTER_TYPES.map(t=>`<option value="${t}" ${filters.type===t?'selected':''}>${escapeHtml(tradeTypeLabel(t))}</option>`).join('')}</select></label>${browserTaxonomySelectsHTML(prefix,filters)}<button type="button" class="trade-btn secondary trade-filter-clear" id="${escapeHtml(clearId)}">${gameTextHtml('trade.filter.clear')}</button></div>
     </div>`;
   }
   function renderExploreFilters(){return renderTradeFilterToolbar(exploreFilters,'trade-explore');}
@@ -15062,10 +15006,10 @@ export function showTradeMarketScreen(onBack) {
     const outgoing=new Set((market?.outgoingOffers||[]).map(o=>String(o.listingId||'')));
     const cardsHtml=listings.map(item=>{
       const eligible=tradeTradableEntries(market,item),already=outgoing.has(String(item.listingId||'')),card=tradeCard(item.cardId);
-      const search=tradeNormalizeSearch(card?.name);
+      const search=tradeNormalizeSearch(`${card?.name||''} ${card?.text||''} ${card?.type||''}`);
       const colors=cardFilterColors(card).join(',');
       const type=tradeCardTypeKeys(card).join(',');
-      return `<article class="trade-listing-card" data-trade-listing-owner="${escapeHtml(item.ownerUid)}" data-trade-listing-id="${escapeHtml(item.listingId)}" data-trade-card-search="${escapeHtml(search)}" data-trade-card-colors="${escapeHtml(colors)}" data-trade-card-rarity="${escapeHtml(card?.rarity||'')}" data-trade-card-type="${escapeHtml(type)}" data-trade-finish="${escapeHtml(item.finish||'normal')}">
+      return `<article class="trade-listing-card" data-taxonomy-card="${escapeHtml(item.cardId)}" data-trade-listing-owner="${escapeHtml(item.ownerUid)}" data-trade-listing-id="${escapeHtml(item.listingId)}" data-trade-card-search="${escapeHtml(search)}" data-trade-card-colors="${escapeHtml(colors)}" data-trade-card-rarity="${escapeHtml(card?.rarity||'')}" data-trade-card-type="${escapeHtml(type)}" data-trade-finish="${escapeHtml(item.finish||'normal')}">
         <div class="trade-listing-visual">${tradeVisualCardHtml(item.cardId,{finish:item.finish})}</div>
         <div class="trade-listing-body"><div class="trade-card-title">${escapeHtml(tradeVariantLabel(item.cardId,item.finish))}</div><div class="trade-muted">${gameTextHtml('trade.explore.offeredBy',{username:item.ownerUsername,count:item.offerCount,max:l.maxOffersPerListing})} <button type="button" class="trade-profile-link" data-open-public-profile="${escapeHtml(String(item.ownerUid||''))}">${gameTextHtml('publicProfile.view')}</button></div><div class="trade-busco"><strong>${gameTextHtml('trade.busco')}</strong><div class="trade-wanted-chips">${tradeListingWantedChipsHtml(item)}</div></div>${already?`<div class="trade-muted trade-listing-status">${gameTextHtml('trade.explore.alreadyOffered')}</div>`:eligible.length?`<button class="trade-btn trade-offer-cta" data-offer-owner="${escapeHtml(item.ownerUid)}" data-offer-listing="${escapeHtml(item.listingId)}">${gameTextHtml('trade.offer')}</button>`:`<div class="trade-muted trade-listing-status">${gameTextHtml('trade.explore.noMatching')}</div>`}</div>
       </article>`;
@@ -15083,7 +15027,7 @@ export function showTradeMarketScreen(onBack) {
       const types=String(node.dataset.tradeCardType||'').split(',').filter(Boolean);
       const matchesType=!exploreFilters.type||types.includes(exploreFilters.type);
       const matchesFinish=!exploreFilters.finish||node.dataset.tradeFinish===exploreFilters.finish;
-      const show=matchesQuery&&matchesColor&&matchesRarity&&matchesType&&matchesFinish;node.hidden=!show;if(show)visible++;
+      const show=matchesQuery&&matchesColor&&matchesRarity&&matchesType&&matchesFinish&&cardMatchesSingleTaxonomy(tradeCard(node.dataset.taxonomyCard),exploreFilters);node.hidden=!show;if(show)visible++;
     });
     const count=root.querySelector('#trade-filter-result-count');if(count)count.textContent=gameText('trade.filter.resultCount',{count:visible});
     const empty=root.querySelector('#trade-filter-empty');if(empty)empty.hidden=visible!==0;
@@ -15103,12 +15047,13 @@ export function showTradeMarketScreen(onBack) {
     document.body.appendChild(modal);transientModal=modal;hydrateTradeCards(modal);bindTradeZoom(modal);
   }
   function bindExplore(){
+    bindTaxonomySelects(root,'trade-explore',exploreFilters,applyExploreFilters);
     const input=root.querySelector('#trade-explore-search');input?.addEventListener('input',e=>{exploreFilters.query=e.target.value;applyExploreFilters();});
     root.querySelectorAll('[data-trade-color-filter]').forEach(btn=>btn.addEventListener('click',()=>{const c=btn.dataset.tradeColorFilter;if(exploreFilters.colors.has(c))exploreFilters.colors.delete(c);else exploreFilters.colors.add(c);btn.classList.toggle('active',exploreFilters.colors.has(c));applyExploreFilters();}));
     root.querySelector('#trade-filter-rarity')?.addEventListener('change',e=>{exploreFilters.rarity=e.target.value||'';applyExploreFilters();});
     root.querySelector('#trade-explore-filter-finish')?.addEventListener('change',e=>{exploreFilters.finish=e.target.value||'';applyExploreFilters();});
     root.querySelector('#trade-filter-type')?.addEventListener('change',e=>{exploreFilters.type=e.target.value||'';applyExploreFilters();});
-    root.querySelector('#trade-filter-clear')?.addEventListener('click',()=>{exploreFilters.query='';exploreFilters.colors.clear();exploreFilters.rarity='';exploreFilters.type='';exploreFilters.finish='';render();});
+    root.querySelector('#trade-filter-clear')?.addEventListener('click',()=>{exploreFilters.query='';exploreFilters.colors.clear();exploreFilters.rarity='';exploreFilters.type='';exploreFilters.finish='';exploreFilters.archetype='';exploreFilters.mechanic='';render();});
     root.querySelectorAll('[data-offer-listing]').forEach(btn=>btn.addEventListener('click',()=>{const listing=(market?.listings||[]).find(x=>String(x.listingId)===String(btn.dataset.offerListing));if(listing)openTradeOfferModal(listing);}));
     applyExploreFilters();
   }
@@ -15119,7 +15064,7 @@ export function showTradeMarketScreen(onBack) {
   function renderPublishCardChooser(entries){
     if(!entries.length)return '';
     if(!publishSelectedCardId||!entries.some(x=>x.id===publishSelectedCardId&&x.finish===publishSelectedFinish)){publishSelectedCardId=entries[0].id;publishSelectedFinish=entries[0].finish;}
-    const cards=entries.map(entry=>{const card=entry.card;const search=tradeNormalizeSearch(card?.name);const colors=cardFilterColors(card).join(',');const type=tradeCardTypeKeys(card).join(',');return `<div class="trade-publish-card-choice ${entry.id===publishSelectedCardId&&entry.finish===publishSelectedFinish?'is-selected':''}" role="button" tabindex="0" data-trade-publish-card="${escapeHtml(entry.id)}" data-trade-publish-finish="${entry.finish}" data-trade-card-search="${escapeHtml(search)}" data-trade-card-colors="${escapeHtml(colors)}" data-trade-card-rarity="${escapeHtml(card?.rarity||'')}" data-trade-card-type="${escapeHtml(type)}">${tradeVisualCardHtml(entry.id,{finish:entry.finish})}<div class="trade-copy-count">${escapeHtml(tradeFinishText(entry.finish))} · ${gameTextHtml('trade.freeCopies',{count:entry.n})}</div></div>`;}).join('');
+    const cards=entries.map(entry=>{const card=entry.card;const search=tradeNormalizeSearch(`${card?.name||''} ${card?.text||''} ${card?.type||''}`);const colors=cardFilterColors(card).join(',');const type=tradeCardTypeKeys(card).join(',');return `<div class="trade-publish-card-choice ${entry.id===publishSelectedCardId&&entry.finish===publishSelectedFinish?'is-selected':''}" role="button" tabindex="0" data-taxonomy-card="${escapeHtml(entry.id)}" data-trade-publish-card="${escapeHtml(entry.id)}" data-trade-publish-finish="${entry.finish}" data-trade-card-search="${escapeHtml(search)}" data-trade-card-colors="${escapeHtml(colors)}" data-trade-card-rarity="${escapeHtml(card?.rarity||'')}" data-trade-card-type="${escapeHtml(type)}">${tradeVisualCardHtml(entry.id,{finish:entry.finish})}<div class="trade-copy-count">${escapeHtml(tradeFinishText(entry.finish))} · ${gameTextHtml('trade.freeCopies',{count:entry.n})}</div></div>`;}).join('');
     return `<div class="trade-section-kicker">${gameTextHtml('trade.mine.offerLabel')}</div><div class="trade-explore-layout trade-publish-browser"><section class="trade-explore-results"><div class="trade-results-meta"><span id="trade-publish-filter-result-count"></span></div><div class="trade-publish-card-grid" id="trade-publish-grid">${cards}</div><div class="trade-empty" id="trade-publish-filter-empty" hidden>${gameTextHtml('trade.publishFilter.noResults')}</div></section><aside class="trade-explore-sidebar">${renderPublishFilters()}</aside></div><div class="trade-publish-selected">${gameTextHtml('trade.mine.selectedCard')}: <strong id="trade-publish-selected-name">${escapeHtml(tradeVariantLabel(publishSelectedCardId,publishSelectedFinish))}</strong></div>`;
   }
   function renderMine(){
@@ -15160,18 +15105,19 @@ export function showTradeMarketScreen(onBack) {
       const types=String(node.dataset.tradeCardType||'').split(',').filter(Boolean);
       const matchesType=!publishFilters.type||types.includes(publishFilters.type);
       const matchesFinish=!publishFilters.finish||node.dataset.tradePublishFinish===publishFilters.finish;
-      const show=matchesQuery&&matchesColor&&matchesRarity&&matchesType&&matchesFinish;node.hidden=!show;if(show)visible++;
+      const show=matchesQuery&&matchesColor&&matchesRarity&&matchesType&&matchesFinish&&cardMatchesSingleTaxonomy(tradeCard(node.dataset.taxonomyCard),publishFilters);node.hidden=!show;if(show)visible++;
     });
     const count=root.querySelector('#trade-publish-filter-result-count');if(count)count.textContent=gameText('trade.publishFilter.resultCount',{count:visible});
     const empty=root.querySelector('#trade-publish-filter-empty');if(empty)empty.hidden=visible!==0;
   }
   function bindPublishFilters(){
+    bindTaxonomySelects(root,'trade-publish',publishFilters,applyPublishFilters);
     root.querySelector('#trade-publish-search')?.addEventListener('input',e=>{publishFilters.query=e.target.value;applyPublishFilters();});
     root.querySelectorAll('[data-trade-filter-prefix="trade-publish"][data-trade-color-filter]').forEach(btn=>btn.addEventListener('click',()=>{const c=btn.dataset.tradeColorFilter;if(publishFilters.colors.has(c))publishFilters.colors.delete(c);else publishFilters.colors.add(c);btn.classList.toggle('active',publishFilters.colors.has(c));applyPublishFilters();}));
     root.querySelector('#trade-publish-filter-rarity')?.addEventListener('change',e=>{publishFilters.rarity=e.target.value||'';applyPublishFilters();});
     root.querySelector('#trade-publish-filter-finish')?.addEventListener('change',e=>{publishFilters.finish=e.target.value||'';applyPublishFilters();});
     root.querySelector('#trade-publish-filter-type')?.addEventListener('change',e=>{publishFilters.type=e.target.value||'';applyPublishFilters();});
-    root.querySelector('#trade-publish-filter-clear')?.addEventListener('click',()=>{publishFilters.query='';publishFilters.colors.clear();publishFilters.rarity='';publishFilters.type='';publishFilters.finish='';render();});
+    root.querySelector('#trade-publish-filter-clear')?.addEventListener('click',()=>{publishFilters.query='';publishFilters.colors.clear();publishFilters.rarity='';publishFilters.type='';publishFilters.finish='';publishFilters.archetype='';publishFilters.mechanic='';render();});
     applyPublishFilters();
   }
   function bindMine(){

@@ -9,7 +9,7 @@ function makeOption(value, label) {
   return option;
 }
 
-export function mountAdminDeckLimits(root, { loadCards, matches, types, rarities }) {
+export function mountAdminDeckLimits(root, { loadCards, matches, types, rarities, mechanics = [], archetypes = [] }) {
   root.innerHTML = `
     <div class="admin-pane-narrow">
       <div class="admin-section">
@@ -20,6 +20,8 @@ export function mountAdminDeckLimits(root, { loadCards, matches, types, rarities
           <div class="admin-field-row"><label for="admin-limit-search">Buscar carta</label><input id="admin-limit-search" type="search" placeholder="Nombre o texto"></div>
           <div class="admin-field-row"><label for="admin-limit-type">Tipo</label><select id="admin-limit-type"></select></div>
           <div class="admin-field-row"><label for="admin-limit-rarity">Rareza</label><select id="admin-limit-rarity"></select></div>
+          <div class="admin-field-row"><label for="admin-limit-archetype">Arquetipo</label><select id="admin-limit-archetype"></select></div>
+          <div class="admin-field-row"><label for="admin-limit-mechanic">Mecánica</label><select id="admin-limit-mechanic"></select></div>
           <div class="admin-field-row"><label for="admin-limit-card">Carta</label><select id="admin-limit-card" required></select></div>
           <div class="admin-field-row"><label for="admin-limit-value">Máximo por mazo</label><select id="admin-limit-value">
             <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4 (sin excepción)</option>
@@ -43,6 +45,8 @@ export function mountAdminDeckLimits(root, { loadCards, matches, types, rarities
   const search = find('#admin-limit-search');
   const type = find('#admin-limit-type');
   const rarity = find('#admin-limit-rarity');
+  const archetype = find('#admin-limit-archetype');
+  const mechanic = find('#admin-limit-mechanic');
   const cardSelect = find('#admin-limit-card');
   const limitSelect = find('#admin-limit-value');
   const submit = find('[type="submit"]');
@@ -57,6 +61,8 @@ export function mountAdminDeckLimits(root, { loadCards, matches, types, rarities
 
   type.append(makeOption('', 'Todos'), ...Object.entries(types).map(([value, label]) => makeOption(value, label)));
   rarity.append(makeOption('', 'Todas'), ...Object.entries(rarities).map(([value, label]) => makeOption(value, label)));
+  archetype.append(makeOption('', 'Todos'), ...archetypes.map(({key,label}) => makeOption(key,label)));
+  mechanic.append(makeOption('', 'Todas'), ...mechanics.map(({key,label}) => makeOption(key,label)));
   const currentLimit = card => configuredDeckCopyLimit(card, overrides) ?? defaultLimit;
 
   function syncLimit() {
@@ -68,7 +74,8 @@ export function mountAdminDeckLimits(root, { loadCards, matches, types, rarities
   function updatePicker() {
     const selected = cardSelect.value;
     const options = editing ? [editing] : cards.filter(card =>
-      currentLimit(card) >= defaultLimit && matches(card, search.value, type.value, rarity.value));
+      currentLimit(card) >= defaultLimit && matches(card, search.value, type.value, rarity.value,
+        {archetype:archetype.value,mechanic:mechanic.value}));
     cardSelect.replaceChildren(...(options.length
       ? [makeOption('', 'Elegí una carta'), ...options.map(card => makeOption(card.id, `${card.name} · ${card.type}`))]
       : [makeOption('', 'Sin cartas para esta búsqueda')]));
@@ -80,7 +87,7 @@ export function mountAdminDeckLimits(root, { loadCards, matches, types, rarities
     editing = card;
     form.reset();
     form.hidden = false;
-    search.disabled = type.disabled = rarity.disabled = !!card;
+    search.disabled = type.disabled = rarity.disabled = archetype.disabled = mechanic.disabled = !!card;
     updatePicker();
     (card ? limitSelect : search).focus();
   }
@@ -165,6 +172,8 @@ export function mountAdminDeckLimits(root, { loadCards, matches, types, rarities
   search.addEventListener('input', updatePicker);
   type.addEventListener('change', updatePicker);
   rarity.addEventListener('change', updatePicker);
+  archetype.addEventListener('change', updatePicker);
+  mechanic.addEventListener('change', updatePicker);
   cardSelect.addEventListener('change', syncLimit);
   form.addEventListener('submit', event => {
     event.preventDefault();
