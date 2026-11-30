@@ -27,7 +27,7 @@ import { isAdminUser, createCardElement, refreshPriorityShortcuts, resetSoloPrio
 import { buildRandomDeck, getLastRandomDeckReport, buildDeckFromCardIds, parseManaCost, sumManaCosts, getLandColor, sleep, shuffle, moveBattlefieldCardToZone, isSacrificeCandidate, removeRandomCardsFromHand, moveCounteredStackItemToDestination, createRemoteDecisionQueue, getActivatedAbilities, getGrantedAbilities, getActivatedAbilityTiming, normalizeCompositeCost, getCompositeCostManaString, cardMatchesDiscardCost, describeCompositeCost, compositeCostHasNonMana, combineManaCostStrings, getProliferateCandidates } from './utils.js';
 import { isLandPermanent, isCreaturePermanent, landMatchesFilter, getPermanentTypes } from './permanentTypes.js';
 import { checkGameOver, attemptPassTurn, handleDiscardClick, passTurnToRival, startLocalTurn, passPriority, resolveBothPassed, processMyTurnStart, beginActivePlayerPriorityWindow, resetPriorityClock, syncPriorityClockFromNetwork, ensureSoloBotPriorityScheduled, invalidateSoloBotPrioritySchedule } from './turnManager.js';
-import { hasKeyword, canBlock, getProtectionMatch } from './keywords.js';
+import { hasKeyword, canBlock, getBlockRestriction, getProtectionMatch } from './keywords.js';
 import { preloadFirebaseClient, onAuthChange, waitForInitialAuthState, loadUserProfile, loadAuthorizedDiscoveryCards, createUserProfile, reserveInitialUsername, signOutUser, registerDailyLogin, applyAbandonPenalty, flushPendingAbandonPenalties, flushPendingGameRewards, loadGameConfig, loadAnimationPolicy, listenAnimationPolicy, loadGameTextOverrides, ensureClassifiedsSchedule, publishMatchStateAtomic, listenToMatch, listenToDirectChallenges, resolveDirectChallenge, fetchMatchForReconnect, claimMatchRoleSession, clearActiveMatchId, uploadTelemetrySession, setMatchPlayerReady, attestMultiplayerDeck, publishPrivateSelectionOffer, fetchPrivateSelectionOffer, deletePrivateSelectionOffer, bootstrapPlayerStatistics, finalizeTelemetryLifecycleSession, touchMatchPresence, beginTournamentMatch, settleTournamentMatch, forfeitTournament, getTournamentState, getCommunityStatus, getPendingTradeNotifications } from './firebaseClient.js';
 import {clearDiscoveryPlayAssets} from './discoveryPlayAssets.js';
 import { POINTS, applyGameConfig } from './store.js';
@@ -9632,9 +9632,11 @@ export function handleCombatClick(item, isLocal, index, approvedAura = null, att
     } else {
       if (state.pendingBlockerIndex !== null && item.isAttacking) {
         const localUnit = state.localCombat[state.pendingBlockerIndex];
-        if (!canBlock(item, localUnit)) {
-           logMsg(gameText('combat.local.flyingIllegal', { attacker: item.card.name, blocker: localUnit.card.name }));
-           return;
+        const restriction = getBlockRestriction(item, localUnit);
+        if (restriction) {
+          const textKey = ({ flying:'combat.local.flyingIllegal', protection:'combat.local.protectionIllegal', prevent_block:'combat.local.preventBlockIllegal' })[restriction.reason] || 'combat.local.blockIllegal';
+          logMsg(gameText(textKey, { attacker:item.card.name, blocker:localUnit.card.name, color:COLOR_LABELS[restriction.color] || restriction.color }));
+          return;
         }
 
         state.localCombat[state.pendingBlockerIndex].blockingIndex = index;

@@ -33,13 +33,13 @@ export function getProtectionMatch(itemObj, sourceColors) {
 }
 
 /**
- * Verifica si un bloqueador es legal para un atacante específico (lógica de Flying/Reach).
+ * Devuelve la primera restricción que impide este bloqueo, o null si es legal.
  * @param {Object} attacker - La unidad que ataca (de localCombat o rivalCombat)
  * @param {Object} blocker - La unidad que intenta bloquear (de localCombat o rivalCombat)
- * @returns {Boolean}
+ * @returns {{reason: string, color?: string}|null}
  */
-export function canBlock(attacker, blocker) {
-  if ((blocker.tempEffects || []).some(effect=>effect.type === 'prevent_block')) return false;
+export function getBlockRestriction(attacker, blocker) {
+  if ((blocker.tempEffects || []).some(effect=>effect.type === 'prevent_block')) return { reason:'prevent_block' };
   const attackerFlies = hasKeyword(attacker, 'flying');
   
   if (attackerFlies) {
@@ -47,14 +47,20 @@ export function canBlock(attacker, blocker) {
     const blockerReaches = hasKeyword(blocker, 'reach');
     
     // Si el atacante vuela, el bloqueador SÍ O SÍ debe tener Flying o Reach
-    if (!blockerFlies && !blockerReaches) return false;
+    if (!blockerFlies && !blockerReaches) return { reason:'flying' };
   }
 
   // Protección de [color]: el atacante no puede ser bloqueado por una criatura de ese color.
   const blockerColors = (blocker.card.colors || []);
-  if (getProtectionMatch(attacker, blockerColors)) return false;
+  const color = getProtectionMatch(attacker, blockerColors);
+  if (color) return { reason:'protection', color };
   
-  return true;
+  return null;
+}
+
+// Legality and the explanation share the exact same predicates and order.
+export function canBlock(attacker, blocker) {
+  return getBlockRestriction(attacker, blocker) === null;
 }
 
 /**
