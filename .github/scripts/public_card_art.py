@@ -72,7 +72,7 @@ class RewriteArt(HTMLParser):
         fallback = None
         replacements = {}
         for name, value in attrs:
-            if not value or name not in {'src', 'href', 'content', 'poster'}:
+            if not value or (name not in {'src', 'href', 'content', 'poster'} and not (tag == 'object' and name == 'data')):
                 continue
             if name == 'content' and values.get('property', values.get('name', '')) not in {'og:image', 'twitter:image'}:
                 continue
