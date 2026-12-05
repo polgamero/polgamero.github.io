@@ -9,8 +9,9 @@ from pathlib import Path
 from urllib.parse import urlsplit,unquote
 import xml.etree.ElementTree as ET
 sys.dont_write_bytecode=True
-from build_public_pages import INDEXED,ALIASES,SIBLINGS,MAX_PUBLISHED_BYTES,game_document,remote_asset
+from build_public_pages import INDEXED,ALIASES,SIBLINGS,MAX_PUBLISHED_BYTES,game_document,remote_asset,external_asset_url
 from editorial_layout import extract_body
+from public_card_art import art_url
 from editorial_value import remove_internal_future_copy
 from editorial_consent import ADSENSE_SCRIPT
 
@@ -66,7 +67,7 @@ def verify(repo,artifact,report):
     for row in shared['externalOriginals']:
         source=repo/'argentinia/assets'/row['path']
         check(hashlib.sha256(source.read_bytes()).hexdigest()==row['sha256'],'external original changed '+row['path'])
-        check(row['url'].startswith('https://raw.githubusercontent.com/polgamero/polgamero.github.io/'+revision+'/argentinia/assets/'),'external original revision mismatch')
+        check(row['url']==external_asset_url(row['path'],policy,revision),'external original CDN/source identity mismatch')
     for name in ('editorialModel.js','editorialFrames.js','editorialShapes.js','gameDialogs.js'):
         check(read(artifact/'runtime/vendor'/name)=="export * from '/js/"+name+"';\n",'portal duplicates game-owned component '+name)
     total_bytes=sum(p.stat().st_size for p in artifact.rglob('*') if p.is_file())
@@ -131,7 +132,7 @@ def verify(repo,artifact,report):
     if report['mode']=='portal':
         check(sum(t=='img' and '/images/ui/logo.png' in a.get('src','') for t,a in home)==1,'home must have only the navbar logo')
         check(any(t=='img' and '/images/matito/' in a.get('src','') for t,a in home),'home lacks original Matito art')
-        check(any(t=='img' and '/images/cards/' in a.get('src','') for t,a in home),'home lacks real game card art')
+        check(any(t=='img' and a.get('src','') in {art_url(path,policy) for path in policy['cardArt']['files'] if path.startswith('images/cards/')} for t,a in home),'home lacks verified real game card art')
     manual=read(artifact/'manual/index.html')
     check(manual.count('data-manual-base=')==10,'public manual must retain every original figure')
     check('/runtime/manual.js' in manual or '../runtime/manual.js' in manual,'public manual loader missing')

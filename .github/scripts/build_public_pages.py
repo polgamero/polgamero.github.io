@@ -21,6 +21,7 @@ from editorial_layout import chrome,intro,link,extract_body,esc,relative
 from editorial_game import home,cards,evolutions
 from editorial_value import load_guides,card_guide,remove_internal_future_copy
 from card_reference import public_cards,reference
+from public_card_art import validate_art_sources,art_url,rewrite_art_html
 from editorial_feed import read_release,latest_release,NoApprovedRelease
 
 SIBLINGS=('band','botonera','clima','curso_js','curso_react','cv','top5','trivia','privacidad','terminos')
@@ -33,7 +34,11 @@ def remote_asset(path,policy):
     value=str(path).replace('\\','/').strip('/')
     # Match files, never their parent directories: metadata and canonical cache
     # resources must survive beside offloaded media in the same source folder.
-    return value not in policy['localFiles'] and any(value.lower().endswith(ext) for ext in policy['remoteExtensions']) and (value in policy['remoteFiles'] or any(value.startswith(p) for p in policy['remotePrefixes']))
+    return value in policy.get('cardArt',{}).get('files',{}) or value not in policy['localFiles'] and any(value.lower().endswith(ext) for ext in policy['remoteExtensions']) and (value in policy['remoteFiles'] or any(value.startswith(p) for p in policy['remotePrefixes']))
+
+
+def external_asset_url(path,policy,revision):
+    return art_url(str(path),policy) or ('https://raw.githubusercontent.com/'+policy['repository']+'/'+revision+'/argentinia/assets/'+quote(str(path),safe='/'))
 
 
 def game_document(source,revision):
@@ -136,6 +141,7 @@ def build(repo,output,allow_incomplete=False,mode_override=None,owner_config=Non
     payload=json.loads(subprocess.run(command,input=json.dumps(snapshot,ensure_ascii=False),text=True,encoding='utf-8',capture_output=True,check=True).stdout)
     configure_copy(payload['siteTextDefaults'])
     rendered=payload['articles'];policy=payload['sharedAssets']
+    art_approval=validate_art_sources(repo,policy)
     revision=os.environ.get('GITHUB_SHA') or policy['fallbackRevision']
     if not re.fullmatch(r'[a-f0-9]{40}',revision) or policy['repository']!='polgamero/polgamero.github.io':raise ValueError('Invalid immutable shared-media revision/repository')
     game_manifest=json.loads((app/'build-manifest.json').read_text(encoding='utf-8-sig'))
@@ -146,7 +152,7 @@ def build(repo,output,allow_incomplete=False,mode_override=None,owner_config=Non
     for path in sorted((app/'assets').rglob('*')):
         if path.is_file() and remote_asset(path.relative_to(app/'assets'),policy):
             rel=path.relative_to(app/'assets').as_posix()
-            external.append({'path':rel,'bytes':path.stat().st_size,'sha256':sha(path),'url':'https://raw.githubusercontent.com/'+policy['repository']+'/'+revision+'/argentinia/assets/'+quote(rel,safe='/')})
+            external.append({'path':rel,'bytes':path.stat().st_size,'sha256':sha(path),'url':external_asset_url(rel,policy,revision)})
     if actual_source=='bootstrap' and not owner_snapshot:
         snapshot['releaseId']='bootstrap-'+hashlib.sha256(json.dumps(rendered,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:20]
     output.mkdir(parents=True)
@@ -262,6 +268,11 @@ def build(repo,output,allow_incomplete=False,mode_override=None,owner_config=Non
     (output/'editorial/game-cards.json').write_text(json.dumps(payload['gameCards'],ensure_ascii=False,separators=(',',':')),encoding='utf-8')
     (output/'editorial/routes.json').write_text(json.dumps({'schemaVersion':1,'indexedRoutes':routes,'mode':mode},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     (output/'editorial/shared-assets.json').write_text(json.dumps({'schemaVersion':1,'layout':'shared-root-v1','revision':revision,'policy':policy,'externalOriginals':external},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    for page in output.rglob('*.html'):
+        if any(page.is_relative_to(output/site) for site in SIBLINGS):continue
+        markup=page.read_text(encoding='utf-8-sig');updated=rewrite_art_html(markup,policy)
+        if updated!=markup:page.write_text(updated,encoding='utf-8',newline='\n')
+    (output/'editorial/public-card-art-approval.json').write_text(json.dumps(art_approval,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     total_bytes=sum(path.stat().st_size for path in output.rglob('*') if path.is_file())
     if total_bytes>MAX_PUBLISHED_BYTES:raise ValueError('PAGES_SIZE_LIMIT: '+str(total_bytes)+' bytes exceeds '+str(MAX_PUBLISHED_BYTES)+'; no upload permitted')
     return {'kind':'BUILD_REPORT_NOT_TEST_RESULT','mode':mode,'source':receipt['source'],'gameBuildId':game_manifest['buildId'],'releaseId':snapshot['releaseId'],'output':str(output),'missingRetainedSources':missing,'retainedSourceHashes':retained,'indexedRoutes':routes,'assetLayout':'shared-root-v1','publishedBytes':total_bytes,'sizeLimitBytes':MAX_PUBLISHED_BYTES,'remainingBytes':MAX_PUBLISHED_BYTES-total_bytes,'externalOriginalBytes':sum(e['bytes'] for e in external),'validation':'NOT_RUN','deployExecuted':False}

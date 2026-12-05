@@ -3,7 +3,7 @@ import { adminGetDifficultyIndicators } from './firebaseClient.js';
 import { noteDifficultyChange } from './difficultyEvidence.js';
 import {formatTriggerLabel} from './triggerLabels.js';
 import {mountSiteEditorialAdmin} from './siteEditorialAdmin.js';
-import {sharedAssetURL} from './sharedAssets.js';
+import {sharedAssetURL,bindSharedAssetFallback} from './sharedAssets.js';
 import { guidedMatchActive, tickGuidedMatch } from './guidedMatch.js';
 import { installSessionInput, syncSessionInput, sessionActionsReady, captureSessionAction, sessionActionCurrent } from './sessionInput.js';
 import { lobbyChatGuard, lobbyChatBlock } from './lobbyChatGuard.js';
@@ -2405,7 +2405,7 @@ export function createCardElement(itemObj, isTapped = false, isLocal = true, ind
       <div class="card-header"><span class="card-title" data-auto-name-cqw="${(8 * fitScale(card.name, 13, 0.3)).toFixed(2)}" style="font-size: clamp(4px, ${(8 * fitScale(card.name, 13, 0.3)).toFixed(2)}cqw, 40px);">${card.name}</span><span class="card-cost">${renderManaSymbols(card.manaCost)}</span></div>
       <div class="card-art" style="position: relative; overflow: hidden;">
         <div class="card-art-fallback" aria-hidden="true">${icon}</div>
-        ${cardImageSrc||isDiscoveryCard(card) ? `<img class="card-art-image" ${cardImageSrc?`src="${cardImageSrc}"`:""} alt="${card.name}"${browserImageAttrs}${cardImageSrc.startsWith('https://raw.githubusercontent.com/')?' crossorigin="anonymous"':''} style="${cardImageSrc?"":"display:none;"} position: absolute; width: 120%; height: 120%; object-fit: cover; object-position: center top; z-index: 2;" onerror="this.style.display='none'">` : ''}
+        ${cardImageSrc||isDiscoveryCard(card) ? `<img class="card-art-image" ${cardImageSrc?`src="${cardImageSrc}"`:""} alt="${card.name}"${browserImageAttrs}${!isDiscoveryCard(card)&&cardImageSrc.startsWith('https://')?' crossorigin="anonymous"':''} style="${cardImageSrc?"":"display:none;"} position: absolute; width: 120%; height: 120%; object-fit: cover; object-position: center top; z-index: 2;" onerror="this.style.display='none'">` : ''}
         ${counterBadgeHTML}
         ${sagaChapterHTML}
         ${dfcBadgeHTML}
@@ -2423,6 +2423,7 @@ export function createCardElement(itemObj, isTapped = false, isLocal = true, ind
   // transform y conserva pixel-a-pixel el renderer histórico. La primera imagen visible
   // dispara una carga lazy compartida de gameConfig/artLayouts; nunca bloquea createCardElement.
   const cardArtImg = el.querySelector('.card-art-image');
+  if(cardArtImg&&!isDiscoveryCard(card))bindSharedAssetFallback(cardArtImg);
   const cardArtLayoutId = card?.isToken ? tokenArtLayoutId(card.image, card.name) : transformFaceLayoutId(itemObj);
   if (cardArtImg && cardArtLayoutId) registerCardArtImage(cardArtImg, cardArtLayoutId,isDiscoveryCard(card)?card.discoveryPresentation?.artLayout:null);
   if(cardArtImg&&isDiscoveryCard(card))cardArtImg.addEventListener('error',()=>{void refreshDiscoveryPlayAssets(state,spellStack,{force:true});});

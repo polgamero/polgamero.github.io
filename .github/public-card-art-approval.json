@@ -1,0 +1,12 @@
+{
+  "kind": "VERIFIED_PUBLIC_ART_PROJECTION",
+  "schemaVersion": 1,
+  "inventorySha256": "3294e798304be88a9515049e6cdacd8f2e2898ffc8ac766b1777f3b67302652c",
+  "sourceCommit": "bc03931edec5bb8b059bd77c2f88e1dcc4f94da3",
+  "origin": "https://artes.magiayleyenda.com.ar",
+  "objects": 1125,
+  "bytes": 827853934,
+  "filesSha256": "e4f73765433b02a62bfd270aad456d309d94582bb462c8ed95e063ddf59cdd0f",
+  "ownerReceiptSha256": "875c818571a060eaf2dd09a392d9aa4f78d912ce45ecf00fb703b9abc3fa6510",
+  "verifiedAt": "2026-12-04T22:08:21.446983+00:00"
+}

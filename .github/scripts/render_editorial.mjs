@@ -13,11 +13,11 @@ const gameCards=[];
 for(const file of ['tierras.json','criaturas.json','instantaneos.json','conjuros.json','artefactos.json','encantamientos.json','planeswalkers.json']){
   const rows=JSON.parse(fs.readFileSync(new URL(file,dataDirectory),'utf8'));if(!Array.isArray(rows))continue;
   for(const c of rows){if(!c||!/^[a-z]+_\d+$/.test(c.id||'')||typeof c.image!=='string'||/[\\/]/.test(c.image)||c.image.includes('..')||!c.image.endsWith('.png'))continue;
-    gameCards.push({id:c.id,name:c.name,type:c.type,rarity:c.rarity,text:c.text||'',flavorText:c.flavorText||'',imageURL:'/assets/images/cards/'+encodeURIComponent(c.image)});
+    gameCards.push({id:c.id,name:c.name,type:c.type,rarity:c.rarity,text:c.text||'',flavorText:c.flavorText||'',imageURL:sharedAssetURL('/assets/images/cards/'+c.image,{hostname:'magiayleyenda.com.ar',revision:process.env.GITHUB_SHA||SHARED_ASSETS.fallbackRevision})});
   }
 }
 const revision=process.env.GITHUB_SHA||SHARED_ASSETS.fallbackRevision;
-const gameMedia={matitoBase:'/assets/images/cards/matito.png',matitoEvo1:sharedAssetURL('/assets/images/evolutions/crea_368_evo1.png',{hostname:'magiayleyenda.com.ar',revision}),matitoEvo2:sharedAssetURL('/assets/images/evolutions/crea_368_evo2.png',{hostname:'magiayleyenda.com.ar',revision})};
+const gameMedia={matitoBase:sharedAssetURL('/assets/images/cards/matito.png',{hostname:'magiayleyenda.com.ar',revision}),matitoEvo1:sharedAssetURL('/assets/images/evolutions/crea_368_evo1.png',{hostname:'magiayleyenda.com.ar',revision}),matitoEvo2:sharedAssetURL('/assets/images/evolutions/crea_368_evo2.png',{hostname:'magiayleyenda.com.ar',revision})};
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 if(!Array.isArray(input.articles)||input.articles.length>300)throw Error('INVALID_EDITORIAL_SNAPSHOT');
 const ids=new Set(),slugs=new Set();

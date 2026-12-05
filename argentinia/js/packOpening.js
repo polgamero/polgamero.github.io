@@ -1,3 +1,5 @@
+import {sharedAssetURL,bindSharedAssetFallback} from './sharedAssets.js';
+import {isDiscoveryCard} from './discoveryCards.js';
 import { PACK_COMMONS, PACK_UNCOMMONS, PACK_LANDS } from './store.js';
 import { bindCardZoomControl } from './cardZoom.js';
 import { bindPackCardInspector } from './packCardInspector.js';
@@ -282,7 +284,10 @@ function preloadCardArtwork(card) {
   if (!card?.image || typeof Image === 'undefined') return;
   const img = new Image();
   img.decoding = 'async';
-  img.src = `./assets/images/cards/${card.image}`;
+  const privateArt=isDiscoveryCard(card);
+  img.crossOrigin=privateArt?'':'anonymous';
+  img.src=privateArt?(String(card.runtimeImageUrl||'').toLowerCase().startsWith('https://')?card.runtimeImageUrl:''):sharedAssetURL(`./assets/images/cards/${card.image}`);
+  if(!privateArt)bindSharedAssetFallback(img);
 }
 
 function createBackFace() {
