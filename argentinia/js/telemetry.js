@@ -23,6 +23,9 @@ import { showGamePrompt } from './gameDialogs.js';
 import { getGameRngSnapshot } from './gameRng.js';
 import { REPLAY_FORMAT_VERSION, REPLAY_HASH_ALGORITHM, replayHash, buildReplayActionJournal } from './replayKernel.js';
 
+import { startUiLayoutDiagnostics } from './uiLayoutDiagnostics.js';
+
+const UI_LAYOUT_WARNING_CODES = new Set(['UI_LOG_COLLAPSED', 'UI_PRIORITY_CLIPPED', 'UI_CONTROL_CLIPPED']);
 export const TELEMETRY_SCHEMA_VERSION = 5;
 export const TELEMETRY_VERSION = ENGINE_VERSION;
 
@@ -64,6 +67,31 @@ let providers = {
   isSoloGameplayReady: null,
   uploadRemote: null
 };
+let uiLayoutDiagnostics = null;
+function stopUiLayoutDiagnostics() {
+  uiLayoutDiagnostics?.stop();
+  uiLayoutDiagnostics = null;
+}
+function beginUiLayoutDiagnostics() {
+  const session = currentSession;
+  uiLayoutDiagnostics = startUiLayoutDiagnostics({
+    onContext: context => { if (currentSession === session) session.meta.uiDiagnostics = context; },
+    onSnapshot: data => { if (currentSession === session) recordTelemetryEvent('ui_layout_snapshot', data); },
+    onEvent: (type, data) => { if (currentSession === session) recordTelemetryEvent(type, data); },
+    onFinding: finding => { if (currentSession === session) recordTelemetryBugCandidate(finding); },
+    isGameplayReady: () => {
+      const state = providers.getState?.();
+      if (!state || state.gameOver) return false;
+      if (typeof document !== 'undefined') {
+        for (const id of ['boot-loading-overlay', 'game-over-overlay', 'main-menu-overlay', 'options-menu-overlay', 'mulligan-overlay']) {
+          const el = document.getElementById(id);
+          if (el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden') return false;
+        }
+      }
+      return !!state.currentMatch || (typeof providers.isSoloGameplayReady === 'function' && providers.isSoloGameplayReady() === true);
+    }
+  });
+}
 let currentSession = null;
 let recoveredSession = null;
 let lastSnapshot = null;
@@ -682,6 +710,7 @@ export function evaluateRuntimeInvariants(stateArg, stackArg) {
 function bugRootCauseKey(finding) {
   const code = finding?.code || 'UNKNOWN';
   const details = finding?.details || {};
+  if (UI_LAYOUT_WARNING_CODES.has(code)) return `${code}|${details.target || ''}`;
   if (code === 'JS_ERROR') {
     return `JS_ERROR|${details.filename || ''}|${details.lineno || ''}|${details.colno || ''}|${finding?.message || ''}`;
   }
@@ -699,7 +728,7 @@ function bugRootCauseKey(finding) {
 }
 
 function shouldAggregateBug(finding) {
-  return new Set(['JS_ERROR', 'UNHANDLED_REJECTION', 'SYNC_PUBLISH_OVERLAP', 'SYNC_PUBLISH_ERROR', 'POSSIBLE_SYNC_RENDER_STORM', 'INVALID_PASS_COUNT', 'BLOCKER_DECLARATION_LOOP', 'BOT_PRIORITY_STALL', 'BOT_STRATEGIC_MANA_WASTE']).has(finding?.code);
+  return UI_LAYOUT_WARNING_CODES.has(finding?.code) || new Set(['JS_ERROR', 'UNHANDLED_REJECTION', 'SYNC_PUBLISH_OVERLAP', 'SYNC_PUBLISH_ERROR', 'POSSIBLE_SYNC_RENDER_STORM', 'INVALID_PASS_COUNT', 'BLOCKER_DECLARATION_LOOP', 'BOT_PRIORITY_STALL', 'BOT_STRATEGIC_MANA_WASTE']).has(finding?.code);
 }
 
 function addBugCandidate(finding, eventSeq = null) {
@@ -1290,6 +1319,7 @@ export function refreshFinalTelemetryAfterTerminalEvent(reason = 'terminal_event
 }
 
 export function startTelemetrySession(meta = {}) {
+  stopUiLayoutDiagnostics();
   if (currentSession && currentSession.events.length > 0) {
     recoveredSession = exportableSession(currentSession);
     safeStorageSet(STORAGE_RECOVERED, recoveredSession);
@@ -1363,6 +1393,7 @@ export function startTelemetrySession(meta = {}) {
   stopRemoteCheckpointLoop();
   resetRemoteState();
   recordTelemetryEvent('session_start', currentSession.meta);
+  beginUiLayoutDiagnostics();
   captureTelemetryState('session_start');
   safeStorageRemove(STORAGE_CURRENT);
   schedulePersist();
@@ -1401,6 +1432,10 @@ export function recordTelemetryInitialDecks(options = {}) {
 
 export function captureTelemetryState(reason = 'render') {
   if (!currentSession || typeof providers.getState !== 'function') return null;
+  if (!currentSession.endedAt) {
+    if (['export', 'manual_bug_marker', 'session_end'].includes(reason)) uiLayoutDiagnostics?.capture(reason, true);
+    else uiLayoutDiagnostics?.request(reason);
+  }
   const state = providers.getState();
   const stack = typeof providers.getStack === 'function' ? providers.getStack() : [];
   const snapshot = buildSnapshot(state, stack);
@@ -1432,6 +1467,8 @@ export function captureTelemetryState(reason = 'render') {
   findings.forEach(finding => addBugCandidate(finding, event?.seq ?? currentSession._seq));
 
   if (snapshot.turn.gameOver && !currentSession.endedAt) {
+    uiLayoutDiagnostics?.capture('game_over_detected', true);
+    stopUiLayoutDiagnostics();
     currentSession.endedAt = nowIso();
     currentSession.endReason = state.terminalOutcome==='draw'?'draw':'game_over_detected';
     recordTelemetryEvent('session_end_detected', {
@@ -1453,6 +1490,7 @@ export function captureTelemetryState(reason = 'render') {
 export function endTelemetrySession(reason = 'manual') {
   if (!currentSession) return;
   captureTelemetryState('session_end');
+  stopUiLayoutDiagnostics();
   if (!currentSession.endedAt) currentSession.endedAt = nowIso();
   currentSession.endReason = reason;
   recordTelemetryEvent('session_end', { reason });

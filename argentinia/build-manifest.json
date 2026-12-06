@@ -255,7 +255,8 @@
     "./js/workshop.js",
     "./js/xCostPayment.js",
     "./js/zoneOwnership.js",
-    "./js/publicCardArt.js"
+    "./js/publicCardArt.js",
+    "./js/uiLayoutDiagnostics.js"
   ],
   "publicProjection": true,
   "releaseLabel": "23.22.0 HF7",
@@ -297,5 +298,5 @@
   "firestoreRulesVersion": "23.13.96",
   "publicArtInventorySha256": "3294e798304be88a9515049e6cdacd8f2e2898ffc8ac766b1777f3b67302652c",
   "publicArtProvider": "r2",
-  "buildId": "52d3f45d18aa914d2651"
+  "buildId": "35bd499263256df9c2b0"
 }

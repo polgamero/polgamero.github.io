@@ -3074,3 +3074,21 @@ html:not(.argentinia-mobile) #rival-hand + .field-zone-container .card.tapped:ho
 .priority-combat-stops button {font-size:10px;flex:1 0 auto;color:#e7d9ae;background:#253029;border:1px solid #6f6145;border-radius:4px;padding:4px 3px;cursor:pointer}
 .priority-combat-stops button[aria-pressed="true"] {background:#99732c;color:#130e08;border-color:#ffe09a}
 .priority-combat-stops button:focus-visible {outline:2px solid #ffdf8a}
+
+/* Desktop vertical pressure: preserve usable log and the complete priority block.
+   When all rows cannot fit, scroll the middle panel instead of shrinking/clipping
+   its contents. The two player badges keep their existing viewport positions. */
+@media (min-width: 769px) {
+  html:not(.argentinia-mobile) .log-section {
+    grid-template-rows: auto minmax(4.5rem, 1fr) auto max-content auto auto auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  html:not(.argentinia-mobile) #game-log-box {
+    min-height: 4.5rem;
+  }
+  html:not(.argentinia-mobile) #turn-priority-hud {
+    min-height: max-content;
+    overflow: visible;
+  }
+}
