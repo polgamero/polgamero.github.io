@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pucho Santillán: Humo en Avenida de Mayo</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+</head>
+<body>
+
+  <div id="game-wrapper">
+    <div id="phaser-container">
+      <button id="dev-toggle-btn" title="Abrir/Cerrar Editor Visual (Tecla F2)">🛠️ DEV (F2)</button>
+    </div>
+
+    <div id="action-bar">Mirar</div>
+
+    <div id="scumm-ui">
+      <div id="verbs-grid">
+        <button class="verb-btn" data-verb="Dar">Dar</button>
+        <button class="verb-btn" data-verb="Recoger">Recoger</button>
+        <button class="verb-btn" data-verb="Usar">Usar</button>
+        <button class="verb-btn" data-verb="Abrir">Abrir</button>
+        <button class="verb-btn active" data-verb="Mirar">Mirar</button>
+        <button class="verb-btn" data-verb="Empujar">Empujar</button>
+        <button class="verb-btn" data-verb="Cerrar">Cerrar</button>
+        <button class="verb-btn" data-verb="Hablar">Hablar</button>
+        <button class="verb-btn" data-verb="Tirar">Tirar</button>
+      </div>
+
+      <div id="inventory-grid">
+        <div class="inv-slot" data-slot="0"></div>
+        <div class="inv-slot" data-slot="1"></div>
+        <div class="inv-slot" data-slot="2"></div>
+        <div class="inv-slot" data-slot="3"></div>
+        <div class="inv-slot" data-slot="4"></div>
+        <div class="inv-slot" data-slot="5"></div>
+        <div class="inv-slot" data-slot="6"></div>
+        <div class="inv-slot" data-slot="7"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel lateral de Desarrollador (oculto por defecto, se abre con F2 o botón 🛠️) -->
+  <aside id="dev-panel" class="hidden">
+    <div class="dev-header">
+      <strong>🛠️ EDITOR DE ESCENA</strong>
+      <button id="dev-close-btn">✕</button>
+    </div>
+
+    <div class="dev-section">
+      <label>Herramienta en Canvas:</label>
+      <div class="dev-btn-group">
+        <button class="dev-tool active" data-tool="select">✋ Mover / Redimensionar</button>
+        <button class="dev-tool" data-tool="draw_walk">🟩 Pintar Piso Caminable</button>
+        <button class="dev-tool" data-tool="erase_walk">🟥 Borrar Piso (Pared/Mueble)</button>
+      </div>
+      <div class="dev-row" style="margin-top:6px;">
+        <label>Tamaño pincel piso: <span id="brush-val">2</span></label>
+        <input type="range" id="brush-size" min="1" max="5" value="2" />
+      </div>
+    </div>
+
+    <div class="dev-section">
+      <label>Escala de Pucho (Arriba / Abajo):</label>
+      <div class="dev-row">
+        <span>Fondo (Y min): <strong id="scale-min-val">1.45</strong></span>
+        <input type="range" id="scale-min" min="0.80" max="2.50" step="0.02" value="1.45" />
+      </div>
+      <div class="dev-row">
+        <span>Frente (Y max): <strong id="scale-max-val">1.75</strong></span>
+        <input type="range" id="scale-max" min="0.80" max="2.80" step="0.02" value="1.75" />
+      </div>
+    </div>
+
+    <div class="dev-section">
+      <label>Objeto / Hotspot Seleccionado:</label>
+      <select id="hotspot-select"></select>
+      <div id="hotspot-props" class="dev-props">
+        <div class="dev-grid-2">
+          <label>X: <input type="number" id="hs-x" /></label>
+          <label>Y: <input type="number" id="hs-y" /></label>
+          <label>Ancho / Escala: <input type="number" id="hs-w" step="0.1" /></label>
+          <label>Alto: <input type="number" id="hs-h" /></label>
+          <label>Walk X (pies): <input type="number" id="hs-wx" /></label>
+          <label>Walk Y (pies): <input type="number" id="hs-wy" /></label>
+        </div>
+        <small class="dev-hint">Arrastrá la caja verde en pantalla para mover el objeto, o el punto amarillo para fijar dónde se para Pucho.</small>
+      </div>
+    </div>
+
+    <div class="dev-section">
+      <label>Cursor: <span id="cursor-coords">0, 0</span></label>
+      <div class="dev-btn-group">
+        <button id="dev-save-local" class="btn-primary">💾 Guardar en Navegador</button>
+        <button id="dev-copy-json" class="btn-accent">📋 Copiar JSON Configuración</button>
+        <button id="dev-reset-default" class="btn-danger">↺ Restaurar Valores Base</button>
+      </div>
+      <textarea id="dev-json-out" rows="5" readonly placeholder="Acá aparece el JSON listo para pegar en sceneConfig.js..."></textarea>
+    </div>
+  </aside>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
