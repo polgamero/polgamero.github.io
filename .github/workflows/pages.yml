@@ -143,7 +143,7 @@ jobs:
           args=()
           if [ "$PROJECTION" != "configured" ]; then args+=(--mode "$PROJECTION"); fi
           python .github/scripts/build_public_pages.py --repo . --output .pages-root --report .pages-report.json "${args[@]}"
-          echo "PUBLIC_PAGES_ARTIFACT_BUILT root=editorial game=/jugar/ siblings=10"
+          echo "PUBLIC_PAGES_ARTIFACT_BUILT root=editorial game=/jugar/ siblings=11"
 
       - name: Verify editorial root, game, retained sites and privacy boundary
         shell: bash

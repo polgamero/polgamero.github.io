@@ -140,7 +140,7 @@ def verify(repo,artifact,report):
         check((artifact/'js'/name).is_file(),'missing shared game component '+name)
     check((artifact/'editorial-admin.html').is_file(),'embedded Admin template missing')
     if errors:raise ValueError('\n'.join(errors))
-    return {'status':'PASS','indexedRoutes':len(expected),'retainedSites':10,'gameBuildId':game['buildId'],'protocol':game['protocolVersion'],'publishedBytes':total_bytes,'externalOriginals':len(shared['externalOriginals']),'deployExecuted':False}
+    return {'status':'PASS','indexedRoutes':len(expected),'retainedSites':len(SIBLINGS),'gameBuildId':game['buildId'],'protocol':game['protocolVersion'],'publishedBytes':total_bytes,'externalOriginals':len(shared['externalOriginals']),'deployExecuted':False}
 
 
 if __name__=='__main__':

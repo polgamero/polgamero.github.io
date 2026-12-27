@@ -24,7 +24,7 @@ from card_reference import public_cards,reference
 from public_card_art import validate_art_sources,art_url,rewrite_art_html
 from editorial_feed import read_release,latest_release,NoApprovedRelease
 
-SIBLINGS=('band','botonera','clima','curso_js','curso_react','cv','top5','trivia','privacidad','terminos')
+SIBLINGS=('band','botonera','clima','curso_js','curso_react','cv','top5','trivia','privacidad','terminos','pucho-santillan')
 INDEXED=('/', '/leyendas/','/ranking/','/manual/','/matito/','/sobre-el-proyecto/','/criterios-editoriales/','/contacto/','/privacidad/','/terminos/','/jugar/')
 ALIASES={'/aboutUs.html':'/sobre-el-proyecto/','/manual.html':'/manual/','/leyendas.html':'/leyendas/','/argentinia/':'/jugar/','/jugar/aboutUs.html':'/sobre-el-proyecto/','/jugar/manual.html':'/manual/','/jugar/leyendas.html':'/leyendas/'}
 MAX_PUBLISHED_BYTES=1_000_000_000
